@@ -79,6 +79,37 @@ class AgentCoreBase:
             args={
                 "content": Para("string", "总结后的全部内容"),
             }
+        ),
+        Function(
+            "task_add",
+            "向任务列表中添加任务，会返回任务编号",
+            args={
+                "content": Para("string", "任务内容"),
+            }
+        ),
+        Function(
+            "task_remove",
+            "从任务列表中删除任务，需要任务编号",
+            args={
+                "index": Para("integer", "任务编号"),
+            }
+        ),
+        Function(
+            "task_list",
+            "查看当前的任务列表",
+            args={}
+        ),
+        Function(
+            "time",
+            "获取当前时间和日期",
+            args={}
+        ),
+        Function(
+            "read_webpage",
+            "阅读网页，需要网页url",
+            args={
+                "url": Para("string", "网页链接的url")
+            }
         )
     ]
 

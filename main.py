@@ -37,7 +37,8 @@ async def heartbeat():
     while True:
         last_acted = acted
         await asyncio.sleep(60 * base_time)
-        await ag.event_handler(f"Heartbeat {base_time} mins")
+        if base_time >= 2:
+            await ag.event_handler(f"Heartbeat {base_time} mins")
         delta = acted - last_acted
         if delta == 0:
             base_time = base_time * 4

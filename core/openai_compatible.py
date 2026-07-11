@@ -1,16 +1,17 @@
+import datetime
 import json
 import math
 import asyncio
-import httpx
+import traceback
 from io import BytesIO
 from typing import Union
 import moondream as md
+import openai
 from PIL import Image
 from openai import AsyncOpenAI
-
-import hyperot.segments
 from hyperot.listener import Actions
 from hyperot import events, configurator, hyperogger, segments
+from hyperot.network import httpx_get
 from hyperot.common import Message
 
 from . import AgentCoreBase, system_prompt
@@ -45,24 +46,59 @@ class CoreOpenAI(AgentCoreBase):
         except FileNotFoundError:
             pass
 
+        self.chat_tasks = []
+
+        try:
+            with open("tasks.json", "r") as f:
+                self.chat_tasks = json.load(f)
+        except FileNotFoundError:
+            pass
+
         self.working = False
+
+    async def _history_fix(self) -> None:
+        while 1:
+            last = self.history[len(self.history) - 1]
+            if last["role"] == "tool" or "user":
+                self.history.pop(len(self.history) - 1)
+            else:
+                break
 
     async def save(self):
         with open("history.json", "w") as f:
             json.dump(self.history, f, indent=2)
+        with open("tasks.json", "w") as f:
+            json.dump(self.chat_tasks, f, indent=2)
 
     async def event_handler(self, event: Union[events.Event, str], tool_choice: str = "auto"):
         while self.working:
             await asyncio.sleep(0.01)
         self.working = True
-        await self._event_handler(event, tool_choice)
+        sys_msg = ""
+        while 1:
+            try:
+                data = {
+                    "raw_data": event if isinstance(event, str) else json.dumps(event.data),
+                    "system_message": sys_msg
+                }
+                await self._event_handler(json.dumps(data), tool_choice)
+                break
+            except openai.BadRequestError:
+                await self._history_fix()
+            except NotImplementedError as e:
+                sys_msg = repr(e)
+            else:
+                logger.error(traceback.format_exc())
         self.working = False
 
     async def create_msg(self, raw_mess: dict) -> Message:
         new_mess = []
         for j in raw_mess:
-            # logger.debug(raw_mess)
-            seg_type = j["params"]["seg"]
+            try:
+                seg_type = j["params"]["seg"]
+            except KeyError:
+                j["params"] = j
+                seg_type = j["params"]["seg"]
             match seg_type:
                 case "text":
                     new_mess.append(segments.Text(j["params"].get("text") or j.get("text")))
@@ -71,12 +107,16 @@ class CoreOpenAI(AgentCoreBase):
                 case "reply":
                     new_mess.append(segments.Reply(j["params"].get("id") or j.get("id")))
                 case _:
-                    raise NotImplementedError
+                    raise NotImplementedError(f"消息类型 {seg_type} 非法：{raw_mess}")
         return Message(*new_mess)
 
-    async def _event_handler(self, event: Union[events.Event, str], tool_choice: str = "auto"):
-        data = event if isinstance(event, str) else json.dumps(event.data)
-        logger.info(data)
+    async def _event_handler(self, data: str, tool_choice: str = "auto"):
+        tool_choice = {
+            "type": "function",
+            "function": {
+                "name": tool_choice
+            }
+        } if tool_choice != "auto" else "auto"
         self.history.append({"role": "user", "content": data})
         resp = await self._oai.chat.completions.create(
             model=self.model,
@@ -98,7 +138,7 @@ class CoreOpenAI(AgentCoreBase):
                     logger.error("错误的JSON，重试..." + repr(e))
                     self.history.pop(len(self.history) - 1)
                     self.history.pop(len(self.history) - 1)
-                    await self._event_handler(event)
+                    await self._event_handler(data)
                     return
                 match name:
                     case "send_group_msg":
@@ -156,9 +196,25 @@ class CoreOpenAI(AgentCoreBase):
                             {"role": "assistant", "content": content}
                         ]
                         logger.info("更新消息总结： \n" + content)
+                        await self.save()
                         return
+                    case "task_add":
+                        content = params.get("content")
+                        self.chat_tasks.append(content)
+                        rs = f"index={len(self.chat_tasks) - 1}"
+                    case "task_remove":
+                        index = params.get("index")
+                        self.chat_tasks.pop(index)
+                        rs = str(self.chat_tasks)
+                    case "task_list":
+                        rs = str(self.chat_tasks)
+                    case "time":
+                        rs = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    case "read_webpage":
+                        url = params.get("url")
+                        rs = (await httpx_get("https://r.jina.ai/" + url)).text
                     case _:
-                        raise NotImplementedError
+                        raise NotImplementedError(f"工具类型 {name} 非法")
                 self.history.append({"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)})
             resp = await self._oai.chat.completions.create(
                 model=self.model,
@@ -179,7 +235,7 @@ class CoreOpenAI(AgentCoreBase):
     async def ds_image_handler(url: str) -> str:
         try:
             model = md.vl(api_key=config.others.moondream_key, local=config.others.moondream_local)
-            data = httpx.get(url).content
+            data = (await httpx_get(url)).content
             image = Image.open(BytesIO(data))
             caption = model.caption(image)["caption"]
         except Exception as e:

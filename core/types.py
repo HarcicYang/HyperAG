@@ -81,7 +81,7 @@ class Function:
 SEG_TEXT = ParaObject(
     "文字类型的消息段",
     {
-        "seg": Para("string", "消息段类型，必须为text"),
+        "seg": Para("string", "消息段类型，必须为text", enum=["text"]),
         "text": Para("string", "文本内容")
     }
 )
@@ -89,7 +89,7 @@ SEG_TEXT = ParaObject(
 SEG_AT = ParaObject(
     "'@'类型的消息段，会在聊天中'@'对应的user_id的用户",
     {
-        "seg": Para("string", "消息段类型，必须为at"),
+        "seg": Para("string", "消息段类型，必须为at", enum=["at"]),
         "qq": Para("string", "就是user_id，与事件上报对应")
     }
 )
@@ -97,7 +97,7 @@ SEG_AT = ParaObject(
 SEG_REPLY = ParaObject(
     "回复类型的消息段，会在聊天中显示对被回复消息的引用，如果需要，一般放在第一位",
     {
-        "seg": Para("string", "消息段类型，必须为reply"),
+        "seg": Para("string", "消息段类型，必须为reply", enum=["reply"]),
         "id": Para("string", "就是message_id，与事件上报对应")
     }
 )
