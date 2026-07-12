@@ -32,9 +32,7 @@ class ParaObject:
         return {
             "type": "object",
             "description": self.desc,
-            "properties": {
-                "params": paras
-            }
+            "properties": paras
         }
 
 

@@ -62,14 +62,13 @@ class CoreOpenAI(AgentCoreBase):
             else:
                 break
 
-    async def save(self):
+    async def save(self) -> None:
         with open("history.json", "w") as f:
-            _t1 = asyncio.create_task(asyncio.to_thread(lambda: json.dump(self.history, f, indent=2)))
+            await asyncio.to_thread(lambda: json.dump(self.history, f, indent=2))
         with open("tasks.json", "w") as f:
-            _t2 = asyncio.create_task(asyncio.to_thread(lambda: json.dump(self.chat_tasks, f, indent=2)))
-        await asyncio.gather(_t1, _t2)
+            await asyncio.to_thread(lambda: json.dump(self.chat_tasks, f, indent=2))
 
-    async def event_handler(self, event: Union[events.Event, str], tool_choice: str = "auto"):
+    async def event_handler(self, event: Union[events.Event, str], tool_choice: str = "auto") -> None:
         while self.working:
             await asyncio.sleep(0.01)
         self.working = True
@@ -93,7 +92,7 @@ class CoreOpenAI(AgentCoreBase):
         self.working = False
 
     async def create_msg(self, raw_mess: dict) -> Message:
-        logger.debug(str(raw_mess))
+        # logger.debug(str(raw_mess))
         new_mess = []
         for j in raw_mess:
             seg_type = j.get("seg")
@@ -110,7 +109,7 @@ class CoreOpenAI(AgentCoreBase):
                     raise NotImplementedError(f"消息类型 {seg_type} 非法：{raw_mess}")
         return Message(*new_mess)
 
-    async def _event_handler(self, data: str, tool_choice: str = "auto"):
+    async def _event_handler(self, data: str, tool_choice: str = "auto") -> None:
         tool_choice_n = {
             "type": "function",
             "function": {
@@ -126,8 +125,7 @@ class CoreOpenAI(AgentCoreBase):
         )
         mess = resp.choices[0].message
         call = mess.tool_calls
-        logger.info(str(mess))
-        logger.info(str(call))
+        logger.info(f"Completion: \n{json.dumps(mess.to_dict(), indent=2, ensure_ascii=False)}")
         self.history.append(mess.to_dict())
         while call:
             for i in call:
@@ -135,7 +133,7 @@ class CoreOpenAI(AgentCoreBase):
                 try:
                     params = json.loads(i.function.arguments)
                 except json.decoder.JSONDecodeError as e:
-                    logger.error("错误的JSON，重试..." + repr(e))
+                    logger.error("错误的JSON，重试: " + repr(e))
                     self.history.pop(len(self.history) - 1)
                     self.history.pop(len(self.history) - 1)
                     await self._event_handler(data, tool_choice)
@@ -221,6 +219,9 @@ class CoreOpenAI(AgentCoreBase):
                             raise NotImplementedError(f"工具类型 {name} 非法")
                 except Exception as e:
                     rs = repr(e)
+                logger.info(
+                    f"已完成工具调用： {name}({', '.join([x + '=' + str(params[x] if not isinstance(params[x], str) else 'str(' + params[x] + ')') for x in params])}) -> {rs}"
+                )
                 self.history.append({"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)})
             resp = await self._oai.chat.completions.create(
                 model=self.model,
@@ -231,10 +232,10 @@ class CoreOpenAI(AgentCoreBase):
             mess = resp.choices[0].message
             call = mess.tool_calls
             self.history.append(mess.to_dict())
-            logger.info(str(mess))
+            logger.info(f"Following Completion: \n{json.dumps(mess.to_dict(), indent=2, ensure_ascii=False)}")
         asyncio.create_task(self.save())
 
-    async def image_handler(self, url: str):
+    async def image_handler(self, url: str) -> None:
         raise NotImplementedError
 
     @staticmethod
