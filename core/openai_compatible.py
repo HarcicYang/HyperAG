@@ -127,17 +127,17 @@ class CoreOpenAI(AgentCoreBase):
             model=self.model,
             messages=self.history,
             tools=self.tools,
-            tool_choice=tool_choice_n, # type: ignore
+            tool_choice=tool_choice_n,  # type: ignore
         )
-        mess = resp.choices[0].message # type: ignore
+        mess = resp.choices[0].message  # type: ignore
         call = mess.tool_calls
         logger.info(f"Completion: \n{json.dumps(mess.to_dict(), indent=2, ensure_ascii=False)}")
         self.history.append(mess.to_dict())
         while call:
             for i in call:
-                name = i.function.name # type: ignore
+                name = i.function.name  # type: ignore
                 try:
-                    params = json.loads(i.function.arguments) # type: ignore
+                    params = json.loads(i.function.arguments)  # type: ignore
                 except json.decoder.JSONDecodeError as e:
                     logger.error("错误的JSON，重试: " + repr(e))
                     self.history.pop(len(self.history) - 1)
@@ -228,14 +228,16 @@ class CoreOpenAI(AgentCoreBase):
                 logger.info(
                     f"已完成工具调用： {name}({', '.join([x + '=' + str(params[x] if not isinstance(params[x], str) else 'str(' + params[x] + ')') for x in params])}) -> {rs}"
                 )
-                self.history.append({"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)}) # type: ignore
+                self.history.append(
+                    {"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)}  # type: ignore
+                )
             resp = await self._oai.chat.completions.create(
                 model=self.model,
                 messages=self.history,
                 tools=self.tools,
-                tool_choice=tool_choice # type: ignore
+                tool_choice=tool_choice  # type: ignore
             )
-            mess = resp.choices[0].message # type: ignore
+            mess = resp.choices[0].message  # type: ignore
             call = mess.tool_calls
             self.history.append(mess.to_dict())
             logger.info(f"Following Completion: \n{json.dumps(mess.to_dict(), indent=2, ensure_ascii=False)}")
