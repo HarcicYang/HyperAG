@@ -23,9 +23,6 @@ logger = hyperogger.Logger()
 logger.set_level(config.log_level)
 
 
-# lock = asyncio.Lock()
-
-
 class CoreOpenAI(AgentCoreBase):
     def __init__(self, bot_api: Actions, key: str, model: str, base_url: str = ""):
         super().__init__(bot_api)
@@ -58,17 +55,19 @@ class CoreOpenAI(AgentCoreBase):
 
     async def _history_fix(self) -> None:
         while 1:
+            logger.warning("尝试修复历史记录：" + str(self.history))
             last = self.history[len(self.history) - 1]
-            if last["role"] == "tool" or "user":
+            if last.get("tool_calls"):
                 self.history.pop(len(self.history) - 1)
             else:
                 break
 
     async def save(self):
         with open("history.json", "w") as f:
-            json.dump(self.history, f, indent=2)
+            _t1 = asyncio.create_task(asyncio.to_thread(lambda: json.dump(self.history, f, indent=2)))
         with open("tasks.json", "w") as f:
-            json.dump(self.chat_tasks, f, indent=2)
+            _t2 = asyncio.create_task(asyncio.to_thread(lambda: json.dump(self.chat_tasks, f, indent=2)))
+        await asyncio.gather(_t1, _t2)
 
     async def event_handler(self, event: Union[events.Event, str], tool_choice: str = "auto"):
         while self.working:
@@ -84,34 +83,35 @@ class CoreOpenAI(AgentCoreBase):
                 await self._event_handler(json.dumps(data), tool_choice)
                 break
             except openai.BadRequestError:
+                logger.warning(traceback.format_exc())
                 await self._history_fix()
-            except NotImplementedError as e:
+            except (NotImplementedError, RuntimeError) as e:
                 sys_msg = repr(e)
-            else:
+                logger.warning(repr(e) + ", 正在重试")
+            except Exception:
                 logger.error(traceback.format_exc())
         self.working = False
 
     async def create_msg(self, raw_mess: dict) -> Message:
+        logger.debug(str(raw_mess))
         new_mess = []
         for j in raw_mess:
-            try:
-                seg_type = j["params"]["seg"]
-            except KeyError:
-                j["params"] = j
-                seg_type = j["params"]["seg"]
+            seg_type = j.get("seg")
+            if seg_type is None:
+                raise RuntimeError("请重新生成")
             match seg_type:
                 case "text":
-                    new_mess.append(segments.Text(j["params"].get("text") or j.get("text")))
+                    new_mess.append(segments.Text(j.get("text")))
                 case "at":
-                    new_mess.append(segments.At(j["params"].get("qq") or j.get("qq")))
+                    new_mess.append(segments.At(j.get("qq")))
                 case "reply":
-                    new_mess.append(segments.Reply(j["params"].get("id") or j.get("id")))
+                    new_mess.append(segments.Reply(j.get("id")))
                 case _:
                     raise NotImplementedError(f"消息类型 {seg_type} 非法：{raw_mess}")
         return Message(*new_mess)
 
     async def _event_handler(self, data: str, tool_choice: str = "auto"):
-        tool_choice = {
+        tool_choice_n = {
             "type": "function",
             "function": {
                 "name": tool_choice
@@ -122,7 +122,7 @@ class CoreOpenAI(AgentCoreBase):
             model=self.model,
             messages=self.history,
             tools=self.tools,
-            tool_choice=tool_choice,
+            tool_choice=tool_choice_n,
         )
         mess = resp.choices[0].message
         call = mess.tool_calls
@@ -138,83 +138,89 @@ class CoreOpenAI(AgentCoreBase):
                     logger.error("错误的JSON，重试..." + repr(e))
                     self.history.pop(len(self.history) - 1)
                     self.history.pop(len(self.history) - 1)
-                    await self._event_handler(data)
+                    await self._event_handler(data, tool_choice)
                     return
-                match name:
-                    case "send_group_msg":
-                        group_id = params.get("group_id")
-                        new_mess = await self.create_msg(params.get("message"))
-                        await asyncio.sleep(math.log(len(str(new_mess)) + 3) * 0.5)
-                        rs = await self.bot_api.send_group_msg(group_id=group_id, message=new_mess)
-                        rs = rs.raw
-                    case "send_private_msg":
-                        user_id = params.get("user_id")
-                        new_mess = await self.create_msg(params.get("message"))
-                        rs = await self.bot_api.send_private_msg(user_id=user_id, message=new_mess)
-                        rs = rs.raw
-                    case "del_msg":
-                        msg_id = params.get("message_id")
-                        await self.bot_api.del_msg(msg_id)
-                        rs = "(无返回)"
-                    case "get_group_info":
-                        group_id = params.get("group_id")
-                        rs = await self.bot_api.get_group_info(group_id)
-                        rs = rs.raw
-                    case "get_stranger_info":
-                        user_id = params.get("user_id")
-                        rs = await self.bot_api.get_stranger_info(user_id)
-                        rs = rs.raw
-                    case "get_msg":
-                        message_id = params.get("message_id")
-                        rs = await self.bot_api.get_msg(message_id)
-                        rs = rs.raw
-                    case "send_group_face":
-                        group_id = params.get("group_id")
-                        file = getattr(assets.Face, params.get("face", "KIANA_EATING"))
-                        rs = await self.bot_api.send_group_msg(
-                            group_id=group_id, message=Message(segments.Image(file=file, summary="[动画表情]"))
-                        )
-                        rs = rs.raw
-                    case "send_private_face":
-                        user_id = params.get("user_id")
-                        file = getattr(assets.Face, params.get("face", "KIANA_EATING"))
-                        rs = await self.bot_api.send_private_msg(
-                            user_id=user_id, message=Message(segments.Image(file=file, summary="[动画表情]"))
-                        )
-                        rs = rs.raw
-                    case "read_image":
-                        url = params.get("url")
-                        if "deepseek" in self.model:
-                            rs = await self.ds_image_handler(url)
-                        else:
-                            rs = await self.image_handler(url)
-                    case "clear":
-                        content = params.get("content")
-                        self.history = [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": "SYSTEM -- 先前消息的全部总结 --"},
-                            {"role": "assistant", "content": content}
-                        ]
-                        logger.info("更新消息总结： \n" + content)
-                        await self.save()
-                        return
-                    case "task_add":
-                        content = params.get("content")
-                        self.chat_tasks.append(content)
-                        rs = f"index={len(self.chat_tasks) - 1}"
-                    case "task_remove":
-                        index = params.get("index")
-                        self.chat_tasks.pop(index)
-                        rs = str(self.chat_tasks)
-                    case "task_list":
-                        rs = str(self.chat_tasks)
-                    case "time":
-                        rs = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    case "read_webpage":
-                        url = params.get("url")
-                        rs = (await httpx_get("https://r.jina.ai/" + url)).text
-                    case _:
-                        raise NotImplementedError(f"工具类型 {name} 非法")
+                try:
+                    match name:
+                        case "send_group_msg":
+                            group_id = params.get("group_id")
+                            new_mess = await self.create_msg(params.get("message"))
+                            await asyncio.sleep(math.log(len(str(new_mess)) + 3))
+                            rs = await self.bot_api.send_group_msg(group_id=group_id, message=new_mess)
+                            rs = rs.raw
+                        case "send_private_msg":
+                            user_id = params.get("user_id")
+                            new_mess = await self.create_msg(params.get("message"))
+                            rs = await self.bot_api.send_private_msg(user_id=user_id, message=new_mess)
+                            rs = rs.raw
+                        case "del_msg":
+                            msg_id = params.get("message_id")
+                            await self.bot_api.del_msg(msg_id)
+                            rs = "(无返回)"
+                        case "get_group_info":
+                            group_id = params.get("group_id")
+                            rs = await self.bot_api.get_group_info(group_id)
+                            rs = rs.raw
+                        case "get_stranger_info":
+                            user_id = params.get("user_id")
+                            rs = await self.bot_api.get_stranger_info(user_id)
+                            rs = rs.raw
+                        case "get_msg":
+                            message_id = params.get("message_id")
+                            rs = await self.bot_api.get_msg(message_id)
+                            rs = rs.raw
+                        case "send_group_face":
+                            group_id = params.get("group_id")
+                            file = getattr(assets.Face, params.get("face", "KIANA_EATING"))
+                            rs = await self.bot_api.send_group_msg(
+                                group_id=group_id, message=Message(segments.Image(file=file, summary="[动画表情]"))
+                            )
+                            rs = rs.raw
+                        case "send_private_face":
+                            user_id = params.get("user_id")
+                            file = getattr(assets.Face, params.get("face", "KIANA_EATING"))
+                            rs = await self.bot_api.send_private_msg(
+                                user_id=user_id, message=Message(segments.Image(file=file, summary="[动画表情]"))
+                            )
+                            rs = rs.raw
+                        case "read_image":
+                            url = params.get("url")
+                            if "deepseek" in self.model:
+                                rs = await self.ds_image_handler(url)
+                            else:
+                                rs = await self.image_handler(url)
+                        case "clear":
+                            content = params.get("content")
+                            self.history = [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": "SYSTEM -- 先前消息的全部总结 --"},
+                                {"role": "assistant", "content": content}
+                            ]
+                            logger.info("更新消息总结： \n" + content)
+                            await self.save()
+                            return
+                        case "task_add":
+                            content = params.get("content")
+                            self.chat_tasks.append(content)
+                            rs = f"index={len(self.chat_tasks) - 1}"
+                        case "task_remove":
+                            index = params.get("index")
+                            self.chat_tasks.pop(index)
+                            rs = str(self.chat_tasks)
+                        case "task_list":
+                            rs = str(self.chat_tasks)
+                        case "time":
+                            rs = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                        case "read_webpage":
+                            try:
+                                url = params.get("url")
+                                rs = (await httpx_get("https://r.jina.ai/" + url)).text
+                            except Exception as e:
+                                rs = repr(e)
+                        case _:
+                            raise NotImplementedError(f"工具类型 {name} 非法")
+                except Exception as e:
+                    rs = repr(e)
                 self.history.append({"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)})
             resp = await self._oai.chat.completions.create(
                 model=self.model,
