@@ -3,7 +3,7 @@ import agconfig
 import asyncio
 import math
 import time
-from typing import Optional, Callable
+from typing import Optional, Callable, cast
 import hyperot
 
 hyperot.init()
@@ -28,10 +28,9 @@ NON_MSG_EVENT = Union[
 
 class HyperAgent:
     def __init__(self):
-        self.ag: CoreOpenAI = None
+        self.ag: CoreOpenAI = cast(CoreOpenAI, cast(object, None))
         self.acted = 0
-        self.heartbeat_task: asyncio.Task = None
-        self.auto_summarize_task: asyncio.Task = None
+        self.heartbeat_task: asyncio.Task = cast(asyncio.Task, cast(object, None))
         self.collectors: dict[str, MessageCollector] = {}
 
     async def heartbeat(self):
@@ -59,16 +58,9 @@ class HyperAgent:
             if base_time < 2:
                 base_time = 2
 
-    async def auto_summarize(self):
-        while True:
-            await asyncio.sleep(60 * 60 * 1)
-            await self.ag.event_handler(
-                "SYSTEM: 总结以上聊天历史，用于后续`clear`。要求：\n- 分条列出关键事件、话题、决定。\n- 指出待回复的消息、@你或点名你的上下文。\n- 保留未完成任务或需跟进事项。\n完成后立即调用`clear(content)`，content为你的总结文本（不要额外解释）。",
-                "clear"
-            )
-
     async def serve(self, actions: listener.Actions):
         if self.ag is None:
+            assert isinstance(config.others, agconfig.AutoOther)
             self.ag = CoreOpenAI(
                 bot_api=actions,
                 key=str(config.others.openai_key),
@@ -78,10 +70,9 @@ class HyperAgent:
 
         if self.heartbeat_task is None:
             self.heartbeat_task = asyncio.create_task(self.heartbeat())
-        # if self.auto_summarize_task is None:
-        #     self.auto_summarize_task = asyncio.create_task(auto_summarize())
 
     async def general_handler(self, event: NON_MSG_EVENT, actions: listener.Actions):
+        assert isinstance(config.others, agconfig.AutoOther)
         if hasattr(event, "group_id") and int(event.group_id) not in config.others.white:
             return
 
@@ -95,6 +86,7 @@ class HyperAgent:
         self.acted += 1
 
     async def message_handler(self, event: MessageEvent, actions: listener.Actions) -> None:
+        assert isinstance(config.others, agconfig.AutoOther)
         if isinstance(event, GroupMessageEvent) and int(event.group_id) not in config.others.white:
             return
 
@@ -138,7 +130,8 @@ class MessageCollector:
             logger.debug(f"{self.gid} : 完成收集，共{len(self.collected)}事件")
             try:
                 await callback(str(self.collected))
-            except:
+            except Exception as e:
+                logger.error(str(e))
                 logger.error(traceback.format_exc())
             self.active = False
         except asyncio.CancelledError:

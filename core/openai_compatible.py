@@ -1,3 +1,4 @@
+import time
 import datetime
 import json
 import math
@@ -73,6 +74,7 @@ class CoreOpenAI(AgentCoreBase):
             await asyncio.sleep(0.01)
         self.working = True
         sys_msg = ""
+        start_time = time.time()
         while 1:
             try:
                 if isinstance(event, str):
@@ -89,12 +91,14 @@ class CoreOpenAI(AgentCoreBase):
             except (NotImplementedError, RuntimeError) as e:
                 sys_msg = repr(e)
                 logger.warning(repr(e) + ", 正在重试")
-            except Exception:
+            except Exception as e:
+                logger.error(str(e))
                 logger.error(traceback.format_exc())
+        duration = time.time() - start_time
+        logger.info(f"处理完成，用时 {duration:.3f}s")
         self.working = False
 
     async def create_msg(self, raw_mess: dict) -> Message:
-        # logger.debug(str(raw_mess))
         new_mess = []
         for j in raw_mess:
             seg_type = j.get("seg")
@@ -123,17 +127,17 @@ class CoreOpenAI(AgentCoreBase):
             model=self.model,
             messages=self.history,
             tools=self.tools,
-            tool_choice=tool_choice_n,
+            tool_choice=tool_choice_n, # type: ignore
         )
-        mess = resp.choices[0].message
+        mess = resp.choices[0].message # type: ignore
         call = mess.tool_calls
         logger.info(f"Completion: \n{json.dumps(mess.to_dict(), indent=2, ensure_ascii=False)}")
         self.history.append(mess.to_dict())
         while call:
             for i in call:
-                name = i.function.name
+                name = i.function.name # type: ignore
                 try:
-                    params = json.loads(i.function.arguments)
+                    params = json.loads(i.function.arguments) # type: ignore
                 except json.decoder.JSONDecodeError as e:
                     logger.error("错误的JSON，重试: " + repr(e))
                     self.history.pop(len(self.history) - 1)
@@ -224,14 +228,14 @@ class CoreOpenAI(AgentCoreBase):
                 logger.info(
                     f"已完成工具调用： {name}({', '.join([x + '=' + str(params[x] if not isinstance(params[x], str) else 'str(' + params[x] + ')') for x in params])}) -> {rs}"
                 )
-                self.history.append({"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)})
+                self.history.append({"role": "tool", "tool_call_id": i.id, "name": i.function.name, "content": str(rs)}) # type: ignore
             resp = await self._oai.chat.completions.create(
                 model=self.model,
                 messages=self.history,
                 tools=self.tools,
-                tool_choice=tool_choice
+                tool_choice=tool_choice # type: ignore
             )
-            mess = resp.choices[0].message
+            mess = resp.choices[0].message # type: ignore
             call = mess.tool_calls
             self.history.append(mess.to_dict())
             logger.info(f"Following Completion: \n{json.dumps(mess.to_dict(), indent=2, ensure_ascii=False)}")
