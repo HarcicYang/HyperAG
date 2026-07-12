@@ -75,6 +75,8 @@ class CoreOpenAI(AgentCoreBase):
         sys_msg = ""
         while 1:
             try:
+                if isinstance(event, str):
+                    logger.info(event)
                 data = {
                     "raw_data": event if isinstance(event, str) else json.dumps(event.data),
                     "system_message": sys_msg
