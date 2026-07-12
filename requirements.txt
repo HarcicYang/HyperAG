@@ -1,4 +1,5 @@
 hyper-bot>=0.82.2
+ucfgr>=0.0.5
 websocket-client
 httpx
 flask
