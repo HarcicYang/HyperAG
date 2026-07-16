@@ -110,6 +110,13 @@ class AgentCoreBase:
             args={
                 "url": Para("string", "网页链接的url")
             }
+        ),
+        Function(
+            "profile",
+            "更改启用的角色设定，只允许主人调用",
+            args={
+                "prompt": Para("string", "新的角色设定的完整信息")
+            }
         )
     ]
 

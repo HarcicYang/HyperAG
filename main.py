@@ -1,9 +1,9 @@
 import traceback
-import agconfig
 import asyncio
 import math
 import time
 from typing import Optional, Callable, cast
+import agconfig
 import hyperot
 
 hyperot.init()
@@ -117,7 +117,7 @@ class MessageCollector:
     def __init__(self, gid: int):
         self.collected = []
         self.gid = gid
-        self.delay = 5.8
+        self.delay = 7
         self.doing_task: Optional[asyncio.Task] = None
         self.last_receive: float = 0
         self.active = False
@@ -143,8 +143,8 @@ class MessageCollector:
         self.delay = (2 / 3) * (1 - math.cos(math.pi * rate)) + (2 / 3) * weight_length + 1
         if self.delay >= 12:
             self.delay = 12
-        if self.delay <= 1:
-            self.delay = 1
+        if self.delay <= 3:
+            self.delay = 3
         logger.debug(f"{self.gid} : 调整延时为 {self.delay} s，比率 {rate}")
 
     async def collect(self, event: MessageEvent, callback: Callable) -> None:
