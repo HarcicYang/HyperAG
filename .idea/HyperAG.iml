@@ -6,7 +6,7 @@
       <excludeFolder url="file://$MODULE_DIR$/.venv" />
       <excludeFolder url="file://$MODULE_DIR$/local" />
     </content>
-    <orderEntry type="jdk" jdkName="Python 3.11 (HyperAG)" jdkType="Python SDK" />
+    <orderEntry type="jdk" jdkName="Python 3.11 (HyperAG) (2)" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
 </module>

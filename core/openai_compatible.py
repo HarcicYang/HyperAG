@@ -221,6 +221,10 @@ class CoreOpenAI(AgentCoreBase):
                                 rs = (await httpx_get("https://r.jina.ai/" + url)).text
                             except Exception as e:
                                 rs = repr(e)
+                        case "profile":
+                            new_prompt = params.get("prompt")
+                            self.history[0]["content"] = f"{assets.system_instructions}\n### 原始角色设定\n\n{assets.system_role}\n\n### 当前角色设定\n\n{new_prompt}"
+                            rs = new_prompt
                         case _:
                             raise NotImplementedError(f"工具类型 {name} 非法")
                 except Exception as e:
@@ -249,7 +253,7 @@ class CoreOpenAI(AgentCoreBase):
     @staticmethod
     async def ds_image_handler(url: str) -> str:
         try:
-            model = md.vl(api_key=config.others.moondream_key, local=config.others.moondream_local)
+            model = md.vl(api_key=config.others.moondream_key)
             data = (await httpx_get(url)).content
             image = Image.open(BytesIO(data))
             caption = model.caption(image)["caption"]

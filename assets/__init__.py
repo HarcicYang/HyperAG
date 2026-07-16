@@ -28,4 +28,6 @@ class Face(Resource):
 
 with open("assets/" + "system.md", "r", encoding="utf-8") as f:
     with open("assets/" + "role.md", "r", encoding="utf-8") as g:
-        system_prompt = f.read() + g.read()
+        system_instructions = f.read()
+        system_role = g.read()
+        system_prompt = system_instructions + system_role
