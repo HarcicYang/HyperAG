@@ -40,7 +40,11 @@ class HyperAgent:
             last_acted = self.acted
             await asyncio.sleep(60 * base_time)
             if base_time >= 2:
-                await self.ag.event_handler(f"Heartbeat {base_time} mins")
+                await self.ag.event_handler(
+                    event=f"Heartbeat {base_time} mins",
+                    ev_type="system",
+                    scene_id=0
+                )
             delta = self.acted - last_acted
             if delta == 0:
                 base_time = base_time * 4
@@ -78,11 +82,19 @@ class HyperAgent:
 
         await self.serve(actions)
 
-        await self.ag.event_handler(event)
+        await self.ag.event_handler(
+            event=event,
+            ev_type="nonmsg",
+            scene_id=0
+        )
         self.acted += 1
 
-    async def grp_cb(self, ev: str) -> None:
-        await self.ag.event_handler(ev)
+    async def grp_cb(self, ev: str, scene_id: int) -> None:
+        await self.ag.event_handler(
+            event=ev,
+            ev_type="group",
+            scene_id=scene_id
+        )
         self.acted += 1
 
     async def message_handler(self, event: MessageEvent, actions: listener.Actions) -> None:
@@ -109,7 +121,11 @@ class HyperAgent:
 
             return
 
-        await self.ag.event_handler(event)
+        await self.ag.event_handler(  # private
+            event=event,
+            ev_type="private",
+            scene_id=event.user_id
+        )
         self.acted += 1
 
 
@@ -129,7 +145,7 @@ class MessageCollector:
             self.replying = True
             logger.debug(f"{self.gid} : 完成收集，共{len(self.collected)}事件")
             try:
-                await callback(str(self.collected))
+                await callback(str(self.collected), self.gid)
             except Exception as e:
                 logger.error(str(e))
                 logger.error(traceback.format_exc())
@@ -162,7 +178,7 @@ class MessageCollector:
         else:
             length = len(str(event.message))
             weight_length = 1 if length * 0.2 <= 1 else length * 0.2
-            self.delay = self.delay * weight_length
+            self.delay = min(self.delay * weight_length, 12)
         self.last_receive = time.time()
 
 
@@ -173,6 +189,7 @@ with Client() as cli:
     cli.subscribe(hyperagent.general_handler, GroupMemberIncreaseEvent)
     cli.subscribe(hyperagent.general_handler, GroupRecallEvent)
     cli.subscribe(hyperagent.general_handler, GroupMuteEvent)
+    cli.subscribe(hyperagent.general_handler, NotifyEvent)
     cli.subscribe(hyperagent.general_handler, UnrecognizedEvent)  # I do think he can handle this
 
     asyncio.get_event_loop().run_until_complete(cli.run())

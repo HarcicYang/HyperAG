@@ -1,3 +1,4 @@
+from typing import Union, Literal
 from hyperot import events
 from hyperot.listener import Actions
 
@@ -125,7 +126,13 @@ class AgentCoreBase:
 
         ...
 
-    async def event_handler(self, event: events.Event):
+    async def event_handler(
+            self,
+            event: Union[events.Event, str],
+            ev_type: Literal["group", "private", "system"],
+            scene_id: int,
+            tool_choice: str = "auto"
+    ):
         pass
 
     async def image_handler(self, url: str):
