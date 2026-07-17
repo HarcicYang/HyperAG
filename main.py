@@ -178,7 +178,7 @@ class MessageCollector:
         else:
             length = len(str(event.message))
             weight_length = 1 if length * 0.2 <= 1 else length * 0.2
-            self.delay = min(self.delay * weight_length, 12)
+            self.delay = max(min(self.delay * weight_length, 12), 3)
         self.last_receive = time.time()
 
 
