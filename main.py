@@ -150,6 +150,7 @@ class MessageCollector:
                 logger.error(str(e))
                 logger.error(traceback.format_exc())
             self.active = False
+            del self
         except asyncio.CancelledError:
             pass
 
