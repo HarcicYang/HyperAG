@@ -31,3 +31,6 @@ with open("assets/" + "system.md", "r", encoding="utf-8") as f:
         system_instructions = f.read()
         system_role = g.read()
         system_prompt = system_instructions + system_role
+
+with open("assets/" + "checker.md", "r", encoding="utf-8") as f:
+    checker_prompt = f.read()

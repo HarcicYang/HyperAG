@@ -1,8 +1,5 @@
-import traceback
 import asyncio
-import math
-import time
-from typing import Optional, Callable, cast
+from typing import cast
 import agconfig
 import hyperot
 
@@ -13,6 +10,7 @@ from hyperot.events import *
 from hyperot.segments import *
 
 from core.openai_compatible import CoreOpenAI
+from core.collecter import MessageCollector
 
 CONFIG = agconfig.BotConfig
 
@@ -109,7 +107,7 @@ class HyperAgent:
                 await asyncio.sleep(0.01)
 
             if str(event.group_id) not in self.collectors.keys():
-                self.collectors[str(event.group_id)] = MessageCollector(event.group_id)
+                self.collectors[str(event.group_id)] = MessageCollector(event.group_id, self.ag)
                 self.collectors[str(event.group_id)].active = True
             await self.collectors[str(event.group_id)].collect(event, self.grp_cb)
             try:
@@ -127,60 +125,6 @@ class HyperAgent:
             scene_id=event.user_id
         )
         self.acted += 1
-
-
-class MessageCollector:
-    def __init__(self, gid: int):
-        self.collected = []
-        self.gid = gid
-        self.delay = 7
-        self.doing_task: Optional[asyncio.Task] = None
-        self.last_receive: float = 0
-        self.active = False
-        self.replying = False
-
-    async def _sleep(self, callback: Callable) -> None:
-        try:
-            await asyncio.sleep(self.delay)
-            self.replying = True
-            logger.debug(f"{self.gid} : 完成收集，共{len(self.collected)}事件")
-            try:
-                await callback(str(self.collected), self.gid)
-            except Exception as e:
-                logger.error(str(e))
-                logger.error(traceback.format_exc())
-            self.active = False
-            del self
-        except asyncio.CancelledError:
-            pass
-
-    async def update_sleep(self, last: float, length: int) -> None:
-        rate = last / self.delay
-        weight_length = 1 if length * 0.2 <= 1 else length * 0.2
-        self.delay = (2 / 3) * (1 - math.cos(math.pi * rate)) + (2 / 3) * weight_length + 1
-        if self.delay >= 12:
-            self.delay = 12
-        if self.delay <= 3:
-            self.delay = 3
-        logger.debug(f"{self.gid} : 调整延时为 {self.delay} s，比率 {rate}")
-
-    async def collect(self, event: MessageEvent, callback: Callable) -> None:
-        if not self.active or self.replying:
-            return
-        self.collected.append(json.dumps(event.data))
-        logger.debug(f"{self.gid} : 收集 {event.data}")
-        if isinstance(self.doing_task, asyncio.Task) and self.doing_task.done():
-            self.doing_task = None
-        if isinstance(self.doing_task, asyncio.Task):
-            self.doing_task.cancel()
-        self.doing_task = asyncio.create_task(self._sleep(callback))
-        if len(self.collected) > 1:
-            await self.update_sleep(time.time() - self.last_receive, len(str(event.message)))
-        else:
-            length = len(str(event.message))
-            weight_length = 1 if length * 0.2 <= 1 else length * 0.2
-            self.delay = max(min(self.delay * weight_length, 12), 3)
-        self.last_receive = time.time()
 
 
 with Client() as cli:

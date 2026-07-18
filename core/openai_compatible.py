@@ -16,6 +16,7 @@ from hyperot.network import httpx_get
 from hyperot.common import Message
 
 import agconfig
+from assets import checker_prompt
 from . import AgentCoreBase, system_prompt
 
 import assets
@@ -42,6 +43,7 @@ class CoreOpenAI(AgentCoreBase):
                 base_url=base_url
             )
         self.tools = [i.serialize_openai() for i in super().tools]
+        self.checker_tools = [i.serialize_openai() for i in super().checker_tools]
         self.history: list = [{"role": "system", "content": system_prompt}]
         try:
             with open("history.json", "r") as f:
@@ -75,6 +77,29 @@ class CoreOpenAI(AgentCoreBase):
         with open("tasks.json", "w") as f:
             await asyncio.to_thread(lambda: json.dump(self.chat_tasks, f, indent=2))
 
+    async def checker(self, msg: str) -> bool:
+        cmsg = [
+            {"role": "system", "content": checker_prompt},
+            {"role": "user", "content": msg}
+        ]
+        tool_call = None
+        params = {}
+        while not tool_call or not params:
+            resp = await self._oai.chat.completions.create(
+                model=self.model,
+                messages=cmsg,  # type: ignore
+                tools=self.checker_tools,
+                tool_choice="auto",
+                reasoning_effort="low"
+            )
+            tool_call = resp.choices[0].message.tool_calls
+            logger.info(f"Checker:\n{json.dumps(resp.choices[0].message.to_dict(), indent=2, ensure_ascii=False)}")
+            try:
+                params = json.loads(tool_call[0].function.arguments)
+            except json.JSONDecodeError:
+                params = {}
+        return params.get("ok", True)
+
     async def event_handler(
             self,
             event: Union[events.Event, str],
@@ -85,7 +110,7 @@ class CoreOpenAI(AgentCoreBase):
         while self.working:
             await asyncio.sleep(0.01)
         self.working = True
-        sys_msg = ""
+        sys_msg = "如果要回复消息，唯一正确方法是调用工具"
         start_time = time.time()
         timer_ev = asyncio.Event()
         asyncio.create_task(timer(40, timer_ev))
@@ -160,6 +185,7 @@ class CoreOpenAI(AgentCoreBase):
                 messages=self.history,
                 tools=self.tools,
                 tool_choice=tool_choice_n,  # type: ignore
+                response_format={"type": "json_object"}  # type: ignore
             )
             mess = resp.choices[0].message  # type: ignore
             call = mess.tool_calls
@@ -284,7 +310,8 @@ class CoreOpenAI(AgentCoreBase):
                     model=self.model,
                     messages=self.history,
                     tools=self.tools,
-                    tool_choice=tool_choice  # type: ignore
+                    tool_choice=tool_choice,  # type: ignore
+                    response_format={"type": "json_object"}  # type: ignore
                 )
                 mess = resp.choices[0].message  # type: ignore
                 call = mess.tool_calls

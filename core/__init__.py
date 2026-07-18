@@ -120,10 +120,22 @@ class AgentCoreBase:
             }
         )
     ]
+    checker_tools = [
+        Function(
+            "set_result",
+            "设置结果",
+            args={
+                "ok": Para("boolean", "结果")
+            }
+        )
+    ]
 
     def __init__(self, bot_api: Actions, **kwargs):
         self.bot_api = bot_api
 
+        ...
+
+    async def checker(self, msg: str) -> bool:
         ...
 
     async def event_handler(
@@ -133,10 +145,10 @@ class AgentCoreBase:
             scene_id: int,
             tool_choice: str = "auto"
     ):
-        pass
+        ...
 
     async def image_handler(self, url: str):
-        pass
+        ...
 
 
 system_prompt = assets.system_prompt
