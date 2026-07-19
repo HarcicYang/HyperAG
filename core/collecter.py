@@ -3,9 +3,10 @@ import math
 import asyncio
 import json
 import traceback
+from dataclasses import dataclass, field
 from typing import Callable, Optional, Literal
 
-from hyperot.events import MessageEvent
+from hyperot.events import MessageEvent, Event, GroupMessageEvent
 from hyperot import hyperogger, configurator
 
 from . import AgentCoreBase
@@ -85,3 +86,70 @@ class MessageCollector:
             weight_length = 1 if length * 0.2 <= 1 else length * 0.2
             self.delay = max(min(self.delay * weight_length, 16), 5)
         self.last_receive = time.time()
+
+
+@dataclass
+class GroupUnit:
+    group_id: int
+    count_message_event: int = 0
+    sum_of_message_length: int = 0
+    last_handled: float = 0
+    events: list[Event] = field(default_factory=list)
+
+    @staticmethod
+    def _compress(x: float, t: float=20) -> float:
+        return x / (x + t)
+
+    def display(self) -> dict:
+        duration = time.time() - self.last_handled
+        return {
+            "group_id": self.group_id,
+            "event_rate": len(self.events) / duration,
+            "message_event_percentage": self.sum_of_message_length / self.count_message_event,
+            "to_last_handle": duration
+        }
+
+    def check(self) -> float:
+        duration = time.time() - self.last_handled
+        return (
+            0.4 * (len(self.events) / duration) +
+            0.15 * (self.count_message_event / len(self.events)) +
+            0.25 * self._compress(self.sum_of_message_length / self.count_message_event) +
+            0.25 * self._compress(duration, 10)
+        )
+
+    def update(self, event: Event) -> None:
+        self.events.append(event)
+        if isinstance(event, MessageEvent):
+            self.count_message_event += 1
+            self.sum_of_message_length += len(str(event.message))
+
+    def reset(self) -> None:
+        self.count_message_event = 0
+        self.sum_of_message_length = 0
+        self.last_handled = 0
+        self.events = list().copy()
+
+
+
+class EventCollector:
+    def __init__(self, core: AgentCoreBase):
+        self.core = core
+        self.groups: dict[str, GroupUnit] = dict().copy()
+
+    async def cycle(self) -> None:
+        while True:
+            v = max(i.check() for i in list(self.groups.values()))
+            if v >= 0.5:
+                pass
+
+
+
+    def store(self, event: Event) -> None:
+        if str(event.group_id) not in list(self.groups.keys()):
+            self.groups[str(event.group_id)] = GroupUnit(group_id=event.group_id)
+        self.groups[str(event.group_id)].update(event)
+
+
+
+
