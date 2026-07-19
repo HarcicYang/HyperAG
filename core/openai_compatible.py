@@ -64,7 +64,7 @@ class CoreOpenAI(AgentCoreBase):
 
     async def _history_fix(self) -> None:
         while 1:
-            logger.warning("尝试修复历史记录：" + str(self.history))
+            logger.warning("尝试修复历史记录")
             last = self.history[len(self.history) - 1]
             if last.get("tool_calls"):
                 self.history.pop(len(self.history) - 1)
@@ -320,6 +320,7 @@ class CoreOpenAI(AgentCoreBase):
             asyncio.create_task(self.save())
         except asyncio.CancelledError as e:
             logger.error(f"处理中断：{repr(e)}")
+            await self._history_fix()
 
     async def image_handler(self, url: str) -> None:
         raise NotImplementedError

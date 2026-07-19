@@ -141,7 +141,7 @@ class AgentCoreBase:
     async def event_handler(
             self,
             event: Union[events.Event, str],
-            ev_type: Literal["group", "private", "system"],
+            ev_type: Literal["group", "private", "system", "nonmsg"],
             scene_id: int,
             tool_choice: str = "auto"
     ):

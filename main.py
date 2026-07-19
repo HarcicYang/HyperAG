@@ -1,5 +1,5 @@
 import asyncio
-from typing import cast
+from typing import cast, Literal
 import agconfig
 import hyperot
 
@@ -87,10 +87,10 @@ class HyperAgent:
         )
         self.acted += 1
 
-    async def grp_cb(self, ev: str, scene_id: int) -> None:
+    async def grp_cb(self, ev: str, scene_id: int, scene_type: Literal["grp", "usr"]) -> None:
         await self.ag.event_handler(
             event=ev,
-            ev_type="group",
+            ev_type="group" if scene_type == "grp" else "private",
             scene_id=scene_id
         )
         self.acted += 1
@@ -99,6 +99,11 @@ class HyperAgent:
         assert isinstance(config.others, agconfig.AutoOther)
         if isinstance(event, GroupMessageEvent) and int(event.group_id) not in config.others.white:
             return
+        while (
+                (isinstance(event, GroupMessageEvent) and str(event.group_id) in self.collectors.keys()) or
+                (isinstance(event, PrivateMessageEvent) and str(event.user_id) in self.collectors.keys())
+        ):
+            await asyncio.sleep(0.01)
 
         await self.serve(actions)
 
@@ -107,7 +112,7 @@ class HyperAgent:
                 await asyncio.sleep(0.01)
 
             if str(event.group_id) not in self.collectors.keys():
-                self.collectors[str(event.group_id)] = MessageCollector(event.group_id, self.ag)
+                self.collectors[str(event.group_id)] = MessageCollector(sid=event.group_id, core=self.ag, stype="grp")
                 self.collectors[str(event.group_id)].active = True
             await self.collectors[str(event.group_id)].collect(event, self.grp_cb)
             try:
@@ -118,8 +123,24 @@ class HyperAgent:
                 pass
 
             return
+        elif isinstance(event, PrivateMessageEvent) and event.user_id not in config.owner:
+            while str(event.user_id) in self.collectors.keys() and self.collectors[str(event.user_id)].replying:
+                await asyncio.sleep(0.01)
 
-        await self.ag.event_handler(  # private
+            if str(event.user_id) not in self.collectors.keys():
+                self.collectors[str(event.user_id)] = MessageCollector(sid=event.user_id, core=self.ag, stype="usr")
+                self.collectors[str(event.user_id)].active = True
+            await self.collectors[str(event.user_id)].collect(event, self.grp_cb)
+            try:
+                while self.collectors[str(event.user_id)].active:
+                    await asyncio.sleep(0.01)
+                del self.collectors[str(event.group_id)]
+            except KeyError:
+                pass
+
+            return
+
+        await self.ag.event_handler(  # private for owner
             event=event,
             ev_type="private",
             scene_id=event.user_id
