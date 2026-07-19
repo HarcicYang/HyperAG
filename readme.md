@@ -1,3 +1,5 @@
+> 您正在查看 b2 分支，该分支包含重大架构更改，建议回到 master 分支
+
 # HyperAG
 
 力图让AI仅通过协议库完全控制QQ，使用[`HypeR Core`](https://github.com/HarcicYang/HyperBotCore)
