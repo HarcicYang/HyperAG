@@ -100,8 +100,12 @@ class HyperAgent:
         if isinstance(event, GroupMessageEvent) and int(event.group_id) not in config.others.white:
             return
         while (
-                (isinstance(event, GroupMessageEvent) and str(event.group_id) in self.collectors.keys()) or
-                (isinstance(event, PrivateMessageEvent) and str(event.user_id) in self.collectors.keys())
+                (
+                        isinstance(event, GroupMessageEvent) and str(event.group_id) in self.collectors.keys() and
+                        (self.collectors[str(event.group_id)].replying or self.collectors[str(event.group_id)].checking)
+                ) or
+                (isinstance(event, PrivateMessageEvent) and str(event.user_id) in self.collectors.keys()) and
+                (self.collectors[str(event.user_id)].replying or self.collectors[str(event.user_id)].checking)
         ):
             await asyncio.sleep(0.01)
 
