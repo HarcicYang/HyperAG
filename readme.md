@@ -10,7 +10,7 @@
 
 该项目所设想的架构基本得到验证，并且也收获了一些新的思路。不过我的测试环境被一锅端了。。。所以，这个仓库的使命也差不多了。
 
-核心已经合并到 [HypeR Bot](https://github.com/HarcicYang/HypeR_Bot)
+核心已经合并到 [HypeR Bot](https://github.com/HarcicYang/HypeR_Bot) ，另提供了更加现代的管理架构和记忆机制
 
 ## 食用方法
 
